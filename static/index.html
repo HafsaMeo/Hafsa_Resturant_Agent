@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hafsa Restaurant, Karachi</title>
+<style>
+:root{--green:#10372e;--green2:#1b5244;--cream:#f7f1e3;--paper:#fffdf7;--gold:#d99a2b;--ink:#22201a;--muted:#6f6a5c;--line:#e6dcc4}
+*{box-sizing:border-box;margin:0}
+body{font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--cream);color:var(--ink);height:100dvh;display:flex;flex-direction:column}
+h1,h2,h3{font-family:Georgia,"Times New Roman",serif;font-weight:600}
+header{background:var(--green);color:var(--cream);padding:14px 24px;display:flex;justify-content:space-between;align-items:center;gap:12px;border-bottom:4px solid var(--gold)}
+header h1{font-size:24px;letter-spacing:.3px}
+header p{font-size:13px;opacity:.8}
+.tabs{display:none;gap:6px}
+main{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,440px);gap:20px;padding:20px;max-width:1200px;width:100%;margin:0 auto}
+section{min-height:0;background:var(--paper);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;overflow:hidden}
+.top{padding:14px 18px;border-bottom:1px solid var(--line)}
+input,textarea{font:inherit;border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;color:var(--ink);width:100%}
+button{font:inherit;cursor:pointer;border:0;border-radius:10px;background:var(--green);color:var(--cream);padding:10px 16px}
+button:hover{background:var(--green2)}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:thin}
+.chip{white-space:nowrap;background:transparent;color:var(--green);border:1px solid var(--line);border-radius:99px;padding:5px 12px;font-size:13px}
+.chip:hover,.chip.on{background:var(--green);color:var(--cream)}
+#dishes{overflow-y:auto;padding:4px 18px 18px}
+#dishes h3{margin:18px 0 4px;color:var(--green);font-size:18px}
+.dish{display:flex;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px dashed var(--line)}
+.dish .name{flex:1}
+.dish small{display:block;color:var(--muted);font-size:12px}
+.price{font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.add{padding:2px 11px;background:var(--gold);color:var(--ink);font-weight:700}
+.add:hover{background:#eab04a}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:85%;padding:10px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.bot{align-self:flex-start;background:var(--cream);border-bottom-left-radius:3px}
+.me{align-self:flex-end;background:var(--green);color:var(--cream);border-bottom-right-radius:3px}
+.err{align-self:center;background:#fbe4df;color:#8a2a17;font-size:13px}
+form{display:flex;gap:8px;padding:12px;border-top:1px solid var(--line)}
+textarea{resize:none;height:44px}
+.quick{padding:0 12px}
+@media(max-width:800px){
+  header{padding:10px 14px}header p{display:none}header h1{font-size:19px}
+  .tabs{display:flex}.tabs button{background:transparent;border:1px solid #ffffff55;padding:6px 14px}
+  .tabs button.on{background:var(--gold);color:var(--ink)}
+  main{grid-template-columns:minmax(0,1fr);padding:8px}
+  main[data-view=chat] #menu,main[data-view=menu] #chat{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Hafsa Restaurant</h1><p>Karachi · 6 PM to 1 AM daily · Pakistani, BBQ &amp; Continental</p></div>
+  <nav class="tabs"><button data-view="chat" class="on">Chat</button><button data-view="menu">Menu</button></nav>
+</header>
+<main data-view="chat">
+  <section id="menu" aria-label="Menu">
+    <div class="top"><h2>Menu</h2><input id="search" type="search" placeholder="Search dishes, e.g. karahi" aria-label="Search dishes"><div class="chips" id="cats"></div></div>
+    <div id="dishes"></div>
+  </section>
+  <section id="chat" aria-label="Chat">
+    <div class="top"><h2>Order &amp; reservations</h2><p style="color:var(--muted);font-size:13px">Demo project: no real orders are sent.</p></div>
+    <div id="log" aria-live="polite"></div>
+    <div class="chips quick" id="quick"></div>
+    <form id="form"><textarea id="text" maxlength="1000" placeholder="Yahan likhein…" aria-label="Message"></textarea><button id="send">Send</button></form>
+  </section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+let session = "", menu = [], category = "", busy = false;
+
+function el(tag, cls, text){ const e=document.createElement(tag); if(cls)e.className=cls; if(text!==undefined)e.textContent=text; return e; }
+function show(view){ $("main").dataset.view=view; document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.view===view)); }
+function say(cls, text){
+  const m = el("div","msg "+cls);
+  // **bold** only; everything is added as text, never as HTML
+  text.split("**").forEach((part,i)=>m.append(i%2 ? el("strong","",part) : part));
+  $("#log").append(m); $("#log").scrollTop=$("#log").scrollHeight; return m;
+}
+async function send(text){
+  text=text.trim(); if(!text||busy)return false;
+  busy=true; $("#send").disabled=true; say("me",text);
+  const wait=say("bot","Typing…");
+  try{
+    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:text,session_id:session})});
+    const data=await r.json().catch(()=>({}));
+    wait.remove();
+    if(!r.ok) throw new Error(data.detail||"Something went wrong. Please try again.");
+    session=data.session_id; say("bot",data.reply);
+  }catch(e){ wait.remove(); say("msg err", e.message==="Failed to fetch"?"No connection to the server.":e.message); }
+  busy=false; $("#send").disabled=false; return true;
+}
+function draw(){
+  const q=$("#search").value.toLowerCase(), box=$("#dishes"); box.textContent="";
+  for(const group of menu){
+    if(category && group.category!==category) continue;
+    const found=group.items.filter(i=>(i.name+" "+group.category+" "+i.details).toLowerCase().includes(q));
+    if(!found.length) continue;
+    box.append(el("h3","",group.category));
+    for(const item of found){
+      const row=el("div","dish"), name=el("div","name",item.name), add=el("button","add","+");
+      if(item.details) name.append(el("small","",item.details));
+      add.title="Order "+item.name; add.setAttribute("aria-label",add.title);
+      add.onclick=()=>{ const t=$("#text"); t.value=(t.value?t.value+", ":"I want to order: ")+"1 "+item.name; show("chat"); t.focus(); };
+      row.append(name, el("span","price","Rs. "+item.price.toLocaleString("en-US")), add); box.append(row);
+    }
+  }
+  if(!box.childElementCount) box.append(el("p","","No dish matches that search."));
+}
+function chips(){
+  for(const name of ["",...menu.map(g=>g.category)]){
+    const b=el("button","chip"+(name?"":" on"),name||"All");
+    b.onclick=()=>{ category=name; $("#cats .on").classList.remove("on"); b.classList.add("on"); draw(); };
+    $("#cats").append(b);
+  }
+}
+for(const [label,text] of [["Reserve a table","I want to reserve a table"],["Book an event","I want to book an event"],["Track my order","I want to check my order status"],["Complaint","I have a complaint"]]){
+  const b=el("button","chip",label); b.type="button"; b.onclick=()=>send(text); $("#quick").append(b);
+}
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>show(b.dataset.view));
+$("#search").oninput=draw;
+$("#form").onsubmit=e=>{ e.preventDefault(); if(busy)return; const t=$("#text"), v=t.value; t.value=""; send(v); };
+$("#text").onkeydown=e=>{ if(e.key==="Enter"&&!e.shiftKey){ e.preventDefault(); $("#form").requestSubmit(); } };
+say("bot","Assalam o alaikum! Hafsa Restaurant mein khush aamdeed. Order, table reservation, event booking ya complaint, kaise madad karun?");
+fetch("/api/menu").then(r=>r.json()).then(d=>{menu=d;chips();draw();}).catch(()=>$("#dishes").textContent="The menu could not load. Refresh the page.");
+</script>
+</body>
+</html>
